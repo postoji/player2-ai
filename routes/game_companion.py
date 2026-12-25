@@ -214,3 +214,60 @@ async def delete_game_card(card_id: str):
         await db.execute("DELETE FROM game_cards WHERE id = ?", (card_id,))
         await db.commit()
     return {"ok": True}
+
+
+_PLOT_READY = False
+
+
+async def _ensure_plot_table(db):
+    global _PLOT_READY
+    if _PLOT_READY:
+        return
+    await db.execute(
+        "CREATE TABLE IF NOT EXISTS game_plot_notes (game_name TEXT PRIMARY KEY, updated_at REAL NOT NULL, turn_count INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '')"
+    )
+    await db.commit()
+    _PLOT_READY = True
+
+
+@router.get("/api/game/plot-note")
+async def get_plot_note(game_name: str = ""):
+    g = (game_name or "").strip()[:80]
+    if not g:
+        return {"ok": True, "game_name": "", "notes": "", "turn_count": 0}
+    async with aiosqlite.connect(DB_PATH) as db:
+        await _ensure_plot_table(db)
+        row = await (await db.execute("SELECT notes, turn_count FROM game_plot_notes WHERE game_name=?", (g,))).fetchone()
+    return {"ok": True, "game_name": g, "notes": str(row[0] or "") if row else "", "turn_count": int(row[1] or 0) if row else 0}
+
+
+class PlotNoteUpdateBody(BaseModel):
+    game_name: str
+    notes: str = ""
+
+
+@router.put("/api/game/plot-note")
+async def put_plot_note(body: PlotNoteUpdateBody):
+    g = (body.game_name or "").strip()[:80]
+    if not g:
+        raise HTTPException(400, "请先填写游戏名称")
+    async with aiosqlite.connect(DB_PATH) as db:
+        await _ensure_plot_table(db)
+        await db.execute(
+            "INSERT INTO game_plot_notes (game_name, updated_at, turn_count, notes) VALUES (?, ?, 0, ?) "
+            "ON CONFLICT(game_name) DO UPDATE SET updated_at=excluded.updated_at, notes=excluded.notes",
+            (g, time.time(), (body.notes or "").strip()[:1000]),
+        )
+        await db.commit()
+    return {"ok": True, "game_name": g}
+
+
+@router.delete("/api/game/plot-note")
+async def del_plot_note(game_name: str = ""):
+    g = (game_name or "").strip()[:80]
+    if g:
+        async with aiosqlite.connect(DB_PATH) as db:
+            await _ensure_plot_table(db)
+            await db.execute("DELETE FROM game_plot_notes WHERE game_name=?", (g,))
+            await db.commit()
+    return {"ok": True}

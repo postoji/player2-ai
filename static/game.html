@@ -388,13 +388,28 @@
         <button class="gm-genre-pill" data-genre="puzzle" onclick="pickGenre('puzzle')">🧠 解谜军师</button>
         <button class="gm-genre-pill" data-genre="action" onclick="pickGenre('action')">🔥 动作夸夸</button>
       </div>
+      <details style="margin-top:12px;background:#f7fafd;border-radius:14px;padding:9px 12px;" id="plotDetails">
+        <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:#4a6075;display:flex;justify-content:space-between;align-items:center;list-style:none;">
+          <span>📖 本局剧情小本本（自动滚存角色、选项与伏笔，防长篇忘前情）</span>
+          <span style="font-size:11px;opacity:.7;">展开 / 收起</span>
+        </summary>
+        <textarea class="gm-input" id="plotNoteArea" rows="4" style="margin-top:8px;resize:vertical;font-size:12.5px;line-height:1.55;" placeholder="每聊几轮Player2会自动帮你记录当前角色、选项和伏笔，你也可以手动补记…"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;justify-content:flex-end;">
+          <button class="gm-btn-soft" style="padding:5px 11px;font-size:12px;" type="button" onclick="loadPlotNote()">刷新</button>
+          <button class="gm-btn-soft" style="padding:5px 11px;font-size:12px;color:#b44;" type="button" onclick="clearPlotNote()">清空重开</button>
+          <button class="gm-btn-primary" style="padding:5px 12px;font-size:12px;" type="button" onclick="savePlotNote()">保存笔记</button>
+        </div>
+      </details>
     </div>
 
     <!-- 3. 实时陪玩聊天流 -->
     <div class="gm-card">
       <div class="gm-card-hd">
         <span class="gm-card-title">💬 Player2陪玩对话（直连主聊天）</span>
-        <span class="gm-badge" id="modelBadge">纯对话 · 自动分段</span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button class="gm-btn-soft" style="padding:4px 10px;font-size:12px;" type="button" id="ttsToggleBtn" onclick="toggleVoiceRead()">🔇 语音: 关</button>
+          <span class="gm-badge" id="modelBadge">纯对话 · 自动分段</span>
+        </div>
       </div>
       <div class="gm-feed" id="gameFeed">
         <div class="gm-msg sys">选好 Steam 游戏窗口后，点右上角「🪟 置顶小窗」，Player2就能一直浮在游戏角落陪你推剧情啦～</div>
@@ -406,6 +421,7 @@
         <button class="gm-qbtn" data-text="刚刚这波我玩得超棒，快夸夸我！">🏆 快夸我</button>
       </div>
       <div class="gm-composer">
+        <button class="gm-btn-soft" style="padding:0 12px;font-size:15px;" type="button" id="micBtn" onclick="toggleMic()" title="点击语音说话">🎤</button>
         <input id="gameInput" placeholder="边玩边跟Player2聊（自动附带当前游戏画面）…" />
         <button class="gm-btn-primary" type="button" id="sendBtn" onclick="sendManualText()">发送</button>
       </div>
@@ -448,6 +464,12 @@ const state = {
   pipWin: null,
   pipFeed: null,
   pipInput: null,
+  pipTtsBtn: null,
+  pipMicBtn: null,
+  ttsEnabled: localStorage.getItem('rose_game_tts') === '1',
+  micListening: false,
+  recognition: null,
+  audioPlayer: new Audio(),
 };
 
 const previewVideo = document.getElementById('previewVideo');
@@ -465,6 +487,129 @@ gameNameInput.value = localStorage.getItem('rose_game_name') || '';
 gameNameInput.addEventListener('input', () => {
   localStorage.setItem('rose_game_name', gameNameInput.value.trim());
 });
+gameNameInput.addEventListener('change', () => loadPlotNote());
+
+// 🔊 语音朗读（优先用Player2音色 /api/game/speak，未配置时平滑降级到浏览器朗读）
+function syncTtsUi() {
+  const mainBtn = document.getElementById('ttsToggleBtn');
+  if (mainBtn) {
+    mainBtn.textContent = state.ttsEnabled ? '🔊 语音: 开' : '🔇 语音: 关';
+    mainBtn.style.background = state.ttsEnabled ? '#f5df6d' : '';
+  }
+  if (state.pipWin && !state.pipWin.closed && state.pipTtsBtn) {
+    state.pipTtsBtn.textContent = state.ttsEnabled ? '🔊' : '🔇';
+    state.pipTtsBtn.classList.toggle('y', state.ttsEnabled);
+  }
+}
+function toggleVoiceRead() {
+  state.ttsEnabled = !state.ttsEnabled;
+  localStorage.setItem('rose_game_tts', state.ttsEnabled ? '1' : '0');
+  if (!state.ttsEnabled) {
+    try { state.audioPlayer.pause(); } catch (_) {}
+    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (_) {}
+  }
+  syncTtsUi();
+}
+async function speakReplyText(text) {
+  if (!state.ttsEnabled || !text) return;
+  try {
+    const r = await fetch('/api/game/speak', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    if (r.ok) {
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      state.audioPlayer.pause();
+      state.audioPlayer.src = url;
+      state.audioPlayer.onended = () => URL.revokeObjectURL(url);
+      await state.audioPlayer.play().catch(() => {});
+      return;
+    }
+  } catch (_) {}
+  try {
+    if (window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-CN';
+      window.speechSynthesis.speak(u);
+    }
+  } catch (_) {}
+}
+
+// 🎤 一键点麦说话（浏览器原生中文识别，说完自动附带当前游戏画面发给Player2）
+function syncMicUi() {
+  const b = document.getElementById('micBtn');
+  if (b) {
+    b.textContent = state.micListening ? '⏹' : '🎤';
+    b.style.background = state.micListening ? '#f5df6d' : '';
+  }
+  if (state.pipWin && !state.pipWin.closed && state.pipMicBtn) {
+    state.pipMicBtn.textContent = state.micListening ? '⏹' : '🎤';
+    state.pipMicBtn.classList.toggle('y', state.micListening);
+  }
+}
+function toggleMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    appendMsg('sys', '当前浏览器不支持语音识别，请使用 Edge / Chrome。');
+    return;
+  }
+  if (state.micListening && state.recognition) {
+    try { state.recognition.stop(); } catch (_) {}
+    state.micListening = false;
+    syncMicUi();
+    return;
+  }
+  const rec = new SR();
+  rec.lang = 'zh-CN';
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  state.recognition = rec;
+  state.micListening = true;
+  syncMicUi();
+  rec.onresult = (ev) => {
+    const txt = (ev.results && ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript || '').trim();
+    if (txt) askHanhai(txt, false);
+  };
+  rec.onerror = () => { state.micListening = false; syncMicUi(); };
+  rec.onend = () => { state.micListening = false; syncMicUi(); };
+  try { rec.start(); } catch (_) { state.micListening = false; syncMicUi(); }
+}
+
+// 📖 本局剧情小本本
+async function loadPlotNote() {
+  const g = gameNameInput.value.trim();
+  const area = document.getElementById('plotNoteArea');
+  if (!area) return;
+  if (!g) { area.value = ''; return; }
+  try {
+    const r = await fetch(`/api/game/plot-note?game_name=${encodeURIComponent(g)}`);
+    const d = await r.json();
+    if (d.ok) area.value = d.notes || '';
+  } catch (_) {}
+}
+async function savePlotNote() {
+  const g = gameNameInput.value.trim();
+  if (!g) { alert('请先填写游戏名称'); return; }
+  const area = document.getElementById('plotNoteArea');
+  await fetch('/api/game/plot-note', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ game_name: g, notes: area.value }),
+  });
+  appendMsg('sys', `已保存《${g}》的剧情小本本。`);
+}
+async function clearPlotNote() {
+  const g = gameNameInput.value.trim();
+  if (!g || !confirm(`确定清空《${g}》的剧情小本本重新开始吗？`)) return;
+  await fetch(`/api/game/plot-note?game_name=${encodeURIComponent(g)}`, { method: 'DELETE' });
+  document.getElementById('plotNoteArea').value = '';
+  appendMsg('sys', `已清空《${g}》的剧情小本本。`);
+}
+syncTtsUi();
+loadPlotNote();
 
 function pickGenre(g) {
   state.genre = g;
@@ -640,6 +785,7 @@ async function askHanhai(userText = '', autoMode = false) {
     if (data.silent || !data.reply) return;
     const bubbles = splitIntoBubbles(data.reply);
     bubbles.forEach((b, idx) => setTimeout(() => appendMsg('ai', b), idx * 180));
+    if (state.ttsEnabled) speakReplyText(data.reply);
   } catch (e) {
     if (state.reqSeq === seq && !autoMode) {
       appendMsg('sys', `发送失败：${e.message || e}`);
@@ -725,9 +871,11 @@ async function openPipWindow() {
       <div class="hd">
         <span>🎮 Player2</span>
         <div class="hd-btns">
+          <button class="btn" id="pipTts" title="开关Player2语音朗读">🔇</button>
+          <button class="btn" id="pipMic" title="点击语音说话">🎤</button>
           <button class="btn" id="pipLook" title="看一眼画面">👀</button>
-          <button class="btn y" id="pipChoice" title="帮选选项">🔀 帮选</button>
-          <button class="btn" id="pipSize" title="展开/收起历史">⤢</button>
+          <button class="btn y" id="pipChoice" title="帮选选项">🔀</button>
+          <button class="btn" id="pipSize" title="展开/收起大窗">⤢</button>
         </div>
       </div>
       <div class="feed" id="pipFeed"></div>
@@ -738,8 +886,15 @@ async function openPipWindow() {
     `;
     state.pipFeed = pip.document.getElementById('pipFeed');
     state.pipInput = pip.document.getElementById('pipInput');
+    state.pipTtsBtn = pip.document.getElementById('pipTts');
+    state.pipMicBtn = pip.document.getElementById('pipMic');
     state.pipFeed.innerHTML = gameFeed.innerHTML;
     state.pipFeed.scrollTop = state.pipFeed.scrollHeight;
+    syncTtsUi();
+    syncMicUi();
+
+    state.pipTtsBtn.addEventListener('click', toggleVoiceRead);
+    state.pipMicBtn.addEventListener('click', toggleMic);
 
     const sizeBtn = pip.document.getElementById('pipSize');
     sizeBtn.addEventListener('click', () => {
