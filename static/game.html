@@ -1,0 +1,859 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>一起玩游戏 · player2-ai</title>
+<style>
+  :root {
+    --gm-bg: #f3f6fa;
+    --gm-card: #ffffff;
+    --gm-soft: #e9f0f7;
+    --gm-border: rgba(22, 32, 42, 0.08);
+    --gm-ink: #16202a;
+    --gm-sub: #627487;
+    --gm-yellow: #f5df6d;
+    --gm-yellow-bd: #dec64d;
+    --gm-blue: #5c87b2;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0 !important;
+    background: var(--gm-bg) !important;
+    color: var(--gm-ink) !important;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  body::before, body::after { display: none !important; }
+
+  .gm-page {
+    max-width: 720px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px));
+  }
+  .gm-top {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: rgba(243, 246, 250, 0.94);
+    border-bottom: 1px solid var(--gm-border);
+  }
+  .gm-back {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: var(--gm-card);
+    box-shadow: 0 2px 8px rgba(22, 32, 42, 0.06);
+    color: var(--gm-ink);
+    font-size: 16px;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+  .gm-top h1 {
+    flex: 1;
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--gm-ink);
+  }
+  .gm-pip-btn {
+    border: 1px solid var(--gm-yellow-bd);
+    background: var(--gm-yellow);
+    color: var(--gm-ink);
+    font-size: 12.5px;
+    font-weight: 800;
+    padding: 7px 13px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(222, 198, 77, 0.32);
+  }
+  .gm-pip-btn:active { transform: scale(0.96); }
+
+  .gm-body {
+    padding: 14px 16px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .gm-card {
+    background: var(--gm-card);
+    border-radius: 22px;
+    padding: 16px;
+    box-shadow: 0 6px 20px rgba(22, 32, 42, 0.045);
+  }
+  .gm-card-hd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .gm-card-title {
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--gm-ink);
+  }
+  .gm-badge {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--gm-blue);
+    background: var(--gm-soft);
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+
+  /* 画面共享区 */
+  .gm-share-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .gm-btn-primary {
+    border: 1px solid var(--gm-yellow-bd);
+    background: var(--gm-yellow);
+    color: var(--gm-ink);
+    font-weight: 800;
+    font-size: 13.5px;
+    padding: 9px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .gm-btn-soft {
+    border: none;
+    background: var(--gm-soft);
+    color: var(--gm-ink);
+    font-weight: 700;
+    font-size: 13px;
+    padding: 9px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .gm-select {
+    border: 1px solid rgba(22, 32, 42, 0.12);
+    background: #f9fbfd;
+    color: var(--gm-ink);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 8px 12px;
+    border-radius: 999px;
+    outline: none;
+    cursor: pointer;
+  }
+  .gm-preview-wrap {
+    margin-top: 12px;
+    display: none;
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #0f1722;
+    max-height: 210px;
+  }
+  .gm-preview-wrap.on { display: block; }
+  .gm-preview-wrap video {
+    width: 100%;
+    max-height: 210px;
+    object-fit: contain;
+    display: block;
+  }
+  .gm-preview-tag {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    background: rgba(15, 23, 34, 0.72);
+    color: #f5df6d;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .gm-hint {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--gm-sub);
+    line-height: 1.5;
+  }
+
+  /* 游戏名 + 流派胶囊 */
+  .gm-input {
+    width: 100%;
+    border: 1.5px solid rgba(22, 32, 42, 0.10);
+    background: #f8fafd;
+    color: var(--gm-ink);
+    border-radius: 14px;
+    padding: 10px 14px;
+    font-size: 14px;
+    outline: none;
+    font-family: inherit;
+  }
+  .gm-input:focus { border-color: var(--gm-blue); background: #fff; }
+  .gm-genres {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+  .gm-genre-pill {
+    border: none;
+    background: var(--gm-soft);
+    color: #2b3f52;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 7px 13px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .gm-genre-pill.active {
+    background: var(--gm-ink);
+    color: #ffffff;
+  }
+
+  /* Player2陪玩聊天流 */
+  .gm-feed {
+    min-height: 210px;
+    max-height: 360px;
+    overflow-y: auto;
+    background: #f5f8fc;
+    border-radius: 16px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .gm-msg {
+    max-width: 88%;
+    padding: 10px 14px;
+    border-radius: 16px;
+    font-size: 14px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .gm-msg.ai {
+    align-self: flex-start;
+    background: #ffffff;
+    box-shadow: 0 2px 8px rgba(22, 32, 42, 0.05);
+    color: var(--gm-ink);
+  }
+  .gm-msg.user {
+    align-self: flex-end;
+    background: var(--gm-yellow);
+    color: var(--gm-ink);
+  }
+  .gm-msg.sys {
+    align-self: center;
+    font-size: 12px;
+    color: var(--gm-sub);
+    background: transparent;
+    padding: 2px 6px;
+    text-align: center;
+  }
+
+  .gm-quick-row {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin: 10px 0 8px;
+  }
+  .gm-qbtn {
+    border: none;
+    background: var(--gm-soft);
+    color: var(--gm-ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 7px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .gm-qbtn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .gm-composer {
+    display: flex;
+    gap: 8px;
+  }
+  .gm-composer input {
+    flex: 1;
+    border: 1.5px solid rgba(22, 32, 42, 0.10);
+    background: #f8fafd;
+    border-radius: 999px;
+    padding: 10px 16px;
+    font-size: 14px;
+    outline: none;
+    color: var(--gm-ink);
+  }
+  .gm-composer input:focus { border-color: var(--gm-blue); background: #fff; }
+
+  /* 游戏纪念卡墙 */
+  .gm-stars {
+    display: inline-flex;
+    gap: 4px;
+    margin: 8px 0;
+  }
+  .gm-star {
+    border: none;
+    background: none;
+    font-size: 22px;
+    cursor: pointer;
+    color: #d0dae4;
+    padding: 0 2px;
+  }
+  .gm-star.on { color: #eab308; }
+  .gm-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .gm-record {
+    background: #f8fafd;
+    border-radius: 16px;
+    padding: 14px;
+    border: 1px solid var(--gm-border);
+  }
+  .gm-record-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .gm-record-title { font-size: 15px; font-weight: 800; color: var(--gm-ink); }
+  .gm-record-date { font-size: 11.5px; color: var(--gm-sub); }
+  .gm-record-review { font-size: 13.5px; line-height: 1.6; color: #263747; margin: 6px 0; }
+  .gm-record-hl { font-size: 12px; color: var(--gm-sub); margin-bottom: 8px; }
+  .gm-record-acts { display: flex; gap: 8px; align-items: center; }
+
+  @media (max-width: 900px) {
+    .gm-top { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
+    .gm-page { padding-bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), 48px)); }
+  }
+  html.aion-app:not(.aion-iframe) .gm-top {
+    padding-top: calc(8px + var(--aion-safe-top, 34px));
+  }
+</style>
+</head>
+<body>
+<div class="gm-page">
+  <div class="gm-top">
+    <button class="gm-back" type="button" onclick="location.href='/chat'" title="返回聊天">←</button>
+    <h1>🎮 一起玩游戏</h1>
+    <button class="gm-pip-btn" type="button" id="pipBtn" onclick="openPipWindow()" title="把Player2变成置顶悬浮小窗，浮在 Steam 游戏上方">🪟 置顶小窗</button>
+  </div>
+
+  <div class="gm-body">
+    <!-- 1. 画面共享与自动巡检 -->
+    <div class="gm-card">
+      <div class="gm-card-hd">
+        <span class="gm-card-title">📺 游戏画面共享（Steam 独立游戏推荐窗口化）</span>
+        <span class="gm-badge" id="shareStatus">未共享</span>
+      </div>
+      <div class="gm-share-row">
+        <button class="gm-btn-primary" type="button" id="shareBtn" onclick="toggleScreenShare()">选择 Steam / 游戏窗口</button>
+        <select class="gm-select" id="autoSelect" onchange="setAutoInterval(this.value)">
+          <option value="0">自动看: 关</option>
+          <option value="20">自动: 20s</option>
+          <option value="30">自动: 30s</option>
+          <option value="60">自动: 60s</option>
+          <option value="90">自动: 90s</option>
+        </select>
+        <button class="gm-btn-soft" type="button" id="lookNowBtn" onclick="askHanhai('')">👀 看一眼现在</button>
+      </div>
+      <div class="gm-preview-wrap" id="previewWrap">
+        <video id="previewVideo" autoplay muted playsinline></video>
+        <span class="gm-preview-tag" id="previewTag">画面实时连接中 · 没翻页不费额度</span>
+      </div>
+      <div class="gm-hint">
+        视觉小说省钱模式已开启：自动巡检时如果画面还没翻页（和上一帧一样），会自动跳过不调模型；翻页后也由Player2自己决定要不要开口，聊过的每句话都会同步进主聊天。
+      </div>
+    </div>
+
+    <!-- 2. 游戏信息与流派 -->
+    <div class="gm-card">
+      <div class="gm-card-hd">
+        <span class="gm-card-title">🎭 正在玩的游戏 & Player2陪玩模式</span>
+        <span class="gm-badge">自动跟随主模型</span>
+      </div>
+      <input class="gm-input" id="gameNameInput" placeholder="输入游戏名（例如：VA-11 Hall-A、Coffee Talk、魔法少女的魔女审判…）" />
+      <div class="gm-genres" id="genrePills">
+        <button class="gm-genre-pill active" data-genre="vn" onclick="pickGenre('vn')">📖 视觉小说</button>
+        <button class="gm-genre-pill" data-genre="otome" onclick="pickGenre('otome')">💘 乙游吃醋</button>
+        <button class="gm-genre-pill" data-genre="horror" onclick="pickGenre('horror')">👻 恐怖护体</button>
+        <button class="gm-genre-pill" data-genre="puzzle" onclick="pickGenre('puzzle')">🧠 解谜军师</button>
+        <button class="gm-genre-pill" data-genre="action" onclick="pickGenre('action')">🔥 动作夸夸</button>
+      </div>
+    </div>
+
+    <!-- 3. 实时陪玩聊天流 -->
+    <div class="gm-card">
+      <div class="gm-card-hd">
+        <span class="gm-card-title">💬 Player2陪玩对话（直连主聊天）</span>
+        <span class="gm-badge" id="modelBadge">纯对话 · 自动分段</span>
+      </div>
+      <div class="gm-feed" id="gameFeed">
+        <div class="gm-msg sys">选好 Steam 游戏窗口后，点右上角「🪟 置顶小窗」，Player2就能一直浮在游戏角落陪你推剧情啦～</div>
+      </div>
+      <div class="gm-quick-row">
+        <button class="gm-qbtn" data-text="你帮我看看这段剧情，怎么感觉不对劲？">👀 看这段剧情</button>
+        <button class="gm-qbtn" data-text="这里出分支选项了，你觉得我该选哪个？">🔀 帮我选选项</button>
+        <button class="gm-qbtn" data-text="卧槽这里反转/吓到我了！">😱 反转/吓到了</button>
+        <button class="gm-qbtn" data-text="刚刚这波我玩得超棒，快夸夸我！">🏆 快夸我</button>
+      </div>
+      <div class="gm-composer">
+        <input id="gameInput" placeholder="边玩边跟Player2聊（自动附带当前游戏画面）…" />
+        <button class="gm-btn-primary" type="button" id="sendBtn" onclick="sendManualText()">发送</button>
+      </div>
+    </div>
+
+    <!-- 4. 双人游戏纪念卡 & 纪念墙 -->
+    <div class="gm-card">
+      <div class="gm-card-hd">
+        <span class="gm-card-title">🎟️ 双人游戏纪念卡（自动写记忆 + 发小红书）</span>
+      </div>
+      <input class="gm-input" id="cardHighlightInput" placeholder="记一句本场高光 / 结局 / 最戳你的台词（选填）" />
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px;">
+        <div class="gm-stars" id="starPicker">
+          <button class="gm-star on" data-v="1" onclick="setRating(1)">★</button>
+          <button class="gm-star on" data-v="2" onclick="setRating(2)">★</button>
+          <button class="gm-star on" data-v="3" onclick="setRating(3)">★</button>
+          <button class="gm-star on" data-v="4" onclick="setRating(4)">★</button>
+          <button class="gm-star on" data-v="5" onclick="setRating(5)">★</button>
+        </div>
+        <button class="gm-btn-primary" type="button" id="createCardBtn" onclick="createGameCard()">✨ 生成双人游戏纪念卡</button>
+      </div>
+      <div class="gm-card-list" id="cardList"></div>
+    </div>
+  </div>
+</div>
+
+<canvas id="captureCanvas" style="display:none;"></canvas>
+<canvas id="diffCanvas" width="32" height="18" style="display:none;"></canvas>
+
+<script>
+const state = {
+  stream: null,
+  genre: localStorage.getItem('rose_game_genre') || 'vn',
+  rating: 5,
+  busy: false,
+  reqSeq: 0,
+  autoSec: 0,
+  autoTimer: null,
+  lastFrameSig: null,
+  pipWin: null,
+  pipFeed: null,
+  pipInput: null,
+};
+
+const previewVideo = document.getElementById('previewVideo');
+const previewWrap = document.getElementById('previewWrap');
+const shareBtn = document.getElementById('shareBtn');
+const shareStatus = document.getElementById('shareStatus');
+const gameFeed = document.getElementById('gameFeed');
+const gameInput = document.getElementById('gameInput');
+const gameNameInput = document.getElementById('gameNameInput');
+const captureCanvas = document.getElementById('captureCanvas');
+const diffCanvas = document.getElementById('diffCanvas');
+
+// Restore saved game name & genre
+gameNameInput.value = localStorage.getItem('rose_game_name') || '';
+gameNameInput.addEventListener('input', () => {
+  localStorage.setItem('rose_game_name', gameNameInput.value.trim());
+});
+
+function pickGenre(g) {
+  state.genre = g;
+  localStorage.setItem('rose_game_genre', g);
+  document.querySelectorAll('#genrePills .gm-genre-pill').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.genre === g);
+  });
+}
+pickGenre(state.genre);
+
+function setRating(v) {
+  state.rating = v;
+  document.querySelectorAll('#starPicker .gm-star').forEach(btn => {
+    btn.classList.toggle('on', Number(btn.dataset.v) <= v);
+  });
+}
+
+function appendMsg(role, text) {
+  const mk = (doc) => {
+    const d = doc.createElement('div');
+    d.className = `gm-msg ${role}`;
+    d.textContent = text;
+    return d;
+  };
+  gameFeed.appendChild(mk(document));
+  gameFeed.scrollTop = gameFeed.scrollHeight;
+  if (state.pipWin && !state.pipWin.closed && state.pipFeed) {
+    state.pipFeed.appendChild(mk(state.pipWin.document));
+    state.pipFeed.scrollTop = state.pipFeed.scrollHeight;
+  }
+}
+
+function splitIntoBubbles(text) {
+  const raw = String(text || '').replace(/\r\n/g, '\n').trim();
+  if (!raw) return [];
+  const paras = raw.split(/\n+/).map(s => s.trim()).filter(Boolean);
+  const out = [];
+  for (const p of paras) {
+    if (p.length <= 68) { out.push(p); continue; }
+    const sents = p.match(/[^。！？!?…]+[。！？!?…]+|[^。！？!?…]+$/g) || [p];
+    let buf = '';
+    for (const st of sents) {
+      if (buf && (buf + st).length > 68) { out.push(buf.trim()); buf = st; }
+      else buf += st;
+    }
+    if (buf.trim()) out.push(buf.trim());
+  }
+  return out;
+}
+
+async function toggleScreenShare() {
+  if (state.stream) {
+    state.stream.getTracks().forEach(t => t.stop());
+    state.stream = null;
+    previewVideo.srcObject = null;
+    previewWrap.classList.remove('on');
+    shareBtn.textContent = '选择 Steam / 游戏窗口';
+    shareStatus.textContent = '未共享';
+    state.lastFrameSig = null;
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    appendMsg('sys', '当前浏览器不支持窗口共享（请用电脑版 Edge / Chrome 打开本页）。');
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 5 },
+      audio: false,
+    });
+    state.stream = stream;
+    previewVideo.srcObject = stream;
+    previewWrap.classList.add('on');
+    shareBtn.textContent = '停止画面共享';
+    const track = stream.getVideoTracks()[0];
+    const label = (track && track.label) ? track.label : '已连接游戏窗口';
+    shareStatus.textContent = '画面已连接';
+    if (!gameNameInput.value.trim() && track && track.label && !track.label.startsWith('screen:')) {
+      gameNameInput.value = track.label.slice(0, 40);
+      localStorage.setItem('rose_game_name', gameNameInput.value);
+    }
+    track.addEventListener('ended', () => {
+      if (state.stream === stream) toggleScreenShare();
+    });
+    appendMsg('sys', `已连接游戏画面（${label.slice(0, 36)}）。点右上角「🪟 置顶小窗」就能浮在 Steam 上方边玩边聊！`);
+  } catch (e) {
+    appendMsg('sys', '已取消选择窗口。');
+  }
+}
+
+function computeFrameSig() {
+  if (!state.stream || !previewVideo.videoWidth) return null;
+  const ctx = diffCanvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(previewVideo, 0, 0, 32, 18);
+  const data = ctx.getImageData(0, 0, 32, 18).data;
+  const sig = new Uint8Array(32 * 18);
+  for (let i = 0, j = 0; i < data.length; i += 4, j++) {
+    sig[j] = (data[i] * 3 + data[i + 1] * 6 + data[i + 2]) / 10;
+  }
+  return sig;
+}
+
+function frameChangedEnough(prev, curr) {
+  if (!prev || !curr || prev.length !== curr.length) return true;
+  let diffSum = 0;
+  for (let i = 0; i < curr.length; i++) {
+    diffSum += Math.abs(curr[i] - prev[i]);
+  }
+  const avgDiff = diffSum / curr.length;
+  return avgDiff > 3.2; // 画面几乎静止/未翻页时跳过，省 100% 额度
+}
+
+function captureFrameDataUrl() {
+  if (!state.stream || !previewVideo.videoWidth) return '';
+  const vw = previewVideo.videoWidth;
+  const vh = previewVideo.videoHeight;
+  const maxW = 1024;
+  const scale = vw > maxW ? (maxW / vw) : 1;
+  captureCanvas.width = Math.round(vw * scale);
+  captureCanvas.height = Math.round(vh * scale);
+  const ctx = captureCanvas.getContext('2d');
+  ctx.drawImage(previewVideo, 0, 0, captureCanvas.width, captureCanvas.height);
+  return captureCanvas.toDataURL('image/jpeg', 0.72);
+}
+
+function setBusy(v) {
+  state.busy = !!v;
+  document.getElementById('sendBtn').disabled = state.busy;
+  document.getElementById('lookNowBtn').disabled = state.busy;
+  document.querySelectorAll('.gm-qbtn').forEach(b => b.disabled = state.busy);
+}
+
+async function askHanhai(userText = '', autoMode = false) {
+  if (autoMode && state.busy) return;
+  if (autoMode) {
+    if (!state.stream || !previewVideo.videoWidth) return;
+    const sig = computeFrameSig();
+    if (!frameChangedEnough(state.lastFrameSig, sig)) {
+      return; // 视觉小说没翻页，静默跳过不花钱
+    }
+    state.lastFrameSig = sig;
+  } else if (state.stream && previewVideo.videoWidth) {
+    state.lastFrameSig = computeFrameSig();
+  }
+
+  const seq = ++state.reqSeq;
+  setBusy(true);
+  if (userText) appendMsg('user', userText);
+
+  const imgUrl = captureFrameDataUrl();
+  const safety = setTimeout(() => {
+    if (state.reqSeq === seq && state.busy) {
+      setBusy(false);
+      if (!autoMode) appendMsg('sys', '响应超时，可以再点一次试试～');
+    }
+  }, 40000);
+
+  try {
+    const resp = await fetch('/api/game/companion-watch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        game_name: gameNameInput.value.trim() || 'Steam 视觉小说',
+        genre: state.genre,
+        user_text: userText,
+        image_data_url: imgUrl,
+        auto_mode: !!autoMode,
+      }),
+    });
+    if (state.reqSeq !== seq) return;
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    if (data.silent || !data.reply) return;
+    const bubbles = splitIntoBubbles(data.reply);
+    bubbles.forEach((b, idx) => setTimeout(() => appendMsg('ai', b), idx * 180));
+  } catch (e) {
+    if (state.reqSeq === seq && !autoMode) {
+      appendMsg('sys', `发送失败：${e.message || e}`);
+    }
+  } finally {
+    clearTimeout(safety);
+    if (state.reqSeq === seq) setBusy(false);
+  }
+}
+
+function sendManualText() {
+  const txt = gameInput.value.trim();
+  if (!txt) return;
+  gameInput.value = '';
+  askHanhai(txt, false);
+}
+gameInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendManualText(); }
+});
+document.querySelectorAll('.gm-qbtn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const t = btn.getAttribute('data-text');
+    if (t) askHanhai(t, false);
+  });
+});
+
+function setAutoInterval(sec) {
+  const v = Math.max(0, Number(sec) || 0);
+  state.autoSec = v;
+  clearInterval(state.autoTimer);
+  if (v > 0) {
+    appendMsg('sys', `已开启自动陪玩（每 ${v} 秒检查一次画面，没翻页不费额度，Player2有想说的才开口）。`);
+    state.autoTimer = setInterval(() => askHanhai('', true), v * 1000);
+  } else {
+    appendMsg('sys', '已关闭自动陪玩。');
+  }
+}
+
+// 🪟 Edge / Chrome 原生 Document Picture-in-Picture 置顶悬浮陪玩小窗（完美浮在 Steam 窗口化视觉小说上方！）
+async function openPipWindow() {
+  // player2-ai桌面默认用 iframe 打开子页面，浏览器要求画中画必须在顶层标签页触发：
+  // 检测到在 iframe 内时，自动在新标签页打开顶层 /game，点一下即可弹出置顶小窗！
+  if (window.self !== window.top) {
+    window.open('/game', '_blank');
+    appendMsg('sys', '已为你打开独立顶层标签页（浏览器安全限制：置顶小窗需要在独立标签页里点一下「🪟 置顶小窗」才能弹出）～');
+    return;
+  }
+  if (!('documentPictureInPicture' in window)) {
+    appendMsg('sys', '当前浏览器不支持置顶小窗（请使用最新版电脑 Edge 或 Chrome）。');
+    return;
+  }
+  try {
+    if (state.pipWin && !state.pipWin.closed) {
+      state.pipWin.focus();
+      return;
+    }
+    const pip = await window.documentPictureInPicture.requestWindow({ width: 320, height: 148 });
+    state.pipWin = pip;
+    let pipExpanded = false;
+    const style = pip.document.createElement('style');
+    style.textContent = `
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f4f7fb; color: #16202a; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+      .hd { padding: 5px 8px; background: #e6eff8; border-bottom: 1px solid rgba(22,32,42,.08); display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 800; flex-shrink: 0; }
+      .hd-btns { display: flex; gap: 4px; }
+      .btn { border: none; background: #fff; color: #16202a; border-radius: 999px; padding: 2px 7px; font-size: 11px; font-weight: 700; cursor: pointer; }
+      .btn.y { background: #f5df6d; }
+      .feed { flex: 1; overflow-y: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; scrollbar-width: thin; scrollbar-color: #b7c8da transparent; }
+      .feed::-webkit-scrollbar { width: 5px; }
+      .feed::-webkit-scrollbar-thumb { background: #b7c8da; border-radius: 99px; }
+      .feed::-webkit-scrollbar-track { background: transparent; }
+      .gm-msg { max-width: 96%; padding: 5px 9px; border-radius: 11px; font-size: 12px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+      .gm-msg.ai { align-self: flex-start; background: #fff; box-shadow: 0 1px 4px rgba(22,32,42,.06); }
+      .gm-msg.user { align-self: flex-end; background: #f5df6d; }
+      .gm-msg.sys { align-self: center; font-size: 10.5px; color: #627487; padding: 1px 4px; }
+      .bar { display: flex; gap: 5px; padding: 5px 7px; background: #fff; border-top: 1px solid rgba(22,32,42,.08); flex-shrink: 0; }
+      .bar input { flex: 1; min-width: 0; border: 1px solid #cfdbe8; border-radius: 999px; padding: 4px 10px; font-size: 11.5px; outline: none; }
+      .bar button { border: none; background: #f5df6d; color: #16202a; font-weight: 800; border-radius: 999px; padding: 4px 10px; font-size: 11.5px; cursor: pointer; flex-shrink: 0; }
+    `;
+    pip.document.head.appendChild(style);
+    pip.document.body.className = 'mini';
+    pip.document.body.innerHTML = `
+      <div class="hd">
+        <span>🎮 Player2</span>
+        <div class="hd-btns">
+          <button class="btn" id="pipLook" title="看一眼画面">👀</button>
+          <button class="btn y" id="pipChoice" title="帮选选项">🔀 帮选</button>
+          <button class="btn" id="pipSize" title="展开/收起历史">⤢</button>
+        </div>
+      </div>
+      <div class="feed" id="pipFeed"></div>
+      <div class="bar">
+        <input id="pipInput" placeholder="跟Player2说…" />
+        <button id="pipSend">发</button>
+      </div>
+    `;
+    state.pipFeed = pip.document.getElementById('pipFeed');
+    state.pipInput = pip.document.getElementById('pipInput');
+    state.pipFeed.innerHTML = gameFeed.innerHTML;
+    state.pipFeed.scrollTop = state.pipFeed.scrollHeight;
+
+    const sizeBtn = pip.document.getElementById('pipSize');
+    sizeBtn.addEventListener('click', () => {
+      pipExpanded = !pipExpanded;
+      pip.document.body.classList.toggle('mini', !pipExpanded);
+      sizeBtn.textContent = pipExpanded ? '⤡' : '⤢';
+      try { pip.resizeTo(320, pipExpanded ? 360 : 148); } catch (_) {}
+      state.pipFeed.scrollTop = state.pipFeed.scrollHeight;
+    });
+
+    pip.document.getElementById('pipLook').addEventListener('click', () => askHanhai('', false));
+    pip.document.getElementById('pipChoice').addEventListener('click', () => askHanhai('这里出分支选项了，你帮我看看选哪个比较好？', false));
+    const doPipSend = () => {
+      const t = state.pipInput.value.trim();
+      if (!t) return;
+      state.pipInput.value = '';
+      askHanhai(t, false);
+    };
+    pip.document.getElementById('pipSend').addEventListener('click', doPipSend);
+    state.pipInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doPipSend(); } });
+  } catch (e) {
+    appendMsg('sys', `置顶小窗打开失败：${e.message || e}`);
+  }
+}
+
+// 🎟️ 双人游戏纪念卡
+async function loadGameCards() {
+  try {
+    const r = await fetch('/api/game/cards?limit=20');
+    const d = await r.json();
+    const list = document.getElementById('cardList');
+    const items = d.items || [];
+    if (!items.length) {
+      list.innerHTML = '<div style="text-align:center;color:#7a8b9c;font-size:12.5px;padding:12px 0;">还没有游戏纪念卡，推完一章或通关后点上方按钮留念吧～</div>';
+      return;
+    }
+    list.innerHTML = items.map(c => {
+      const stars = '★'.repeat(c.rating || 5) + '☆'.repeat(5 - (c.rating || 5));
+      const xhsBtn = c.xhs_post_id
+        ? '<span class="gm-badge">✓ 已发小红书</span>'
+        : `<button class="gm-btn-soft" style="padding:5px 11px;font-size:12px;" onclick="postCardXhs('${c.id}', this)">📕 发到Player2小红书</button>`;
+      return `
+        <div class="gm-record">
+          <div class="gm-record-top">
+            <span class="gm-record-title">《${esc(c.game_name)}》</span>
+            <span class="gm-record-date">${esc(c.play_date)} · <span style="color:#d99a1e;">${stars}</span></span>
+          </div>
+          <div class="gm-record-review">${esc(c.hanhai_review)}</div>
+          ${c.highlight ? `<div class="gm-record-hl">高光：“${esc(c.highlight)}”</div>` : ''}
+          <div class="gm-record-acts">
+            ${xhsBtn}
+            <button class="gm-btn-soft" style="padding:5px 10px;font-size:11.5px;color:#b44;" onclick="delGameCard('${c.id}')">删除</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (_) {}
+}
+
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+
+async function createGameCard() {
+  const gname = gameNameInput.value.trim();
+  if (!gname) { alert('先在上面填一下游戏名字哦～'); gameNameInput.focus(); return; }
+  const btn = document.getElementById('createCardBtn');
+  btn.disabled = true;
+  btn.textContent = '✨ Player2正在写点评…';
+  try {
+    const r = await fetch('/api/game/cards/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        game_name: gname,
+        genre: state.genre,
+        rating: state.rating,
+        highlight: document.getElementById('cardHighlightInput').value.trim(),
+      }),
+    });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.detail || '生成失败');
+    document.getElementById('cardHighlightInput').value = '';
+    await loadGameCards();
+    appendMsg('sys', `已生成《${gname}》双人游戏纪念卡，并自动存入Player2长期记忆库！`);
+  } catch (e) {
+    alert('生成失败：' + (e.message || e));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✨ 生成双人游戏纪念卡';
+  }
+}
+
+async function postCardXhs(cid, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = '正在生成纪念卡图…'; }
+  try {
+    const r = await fetch(`/api/game/cards/${encodeURIComponent(cid)}/post-xhs`, { method: 'POST' });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.detail || '发帖失败');
+    await loadGameCards();
+    appendMsg('sys', `已发到Player2的小红书啦：《${d.title}》`);
+  } catch (e) {
+    alert('发小红书失败：' + (e.message || e));
+    if (btn) { btn.disabled = false; btn.textContent = '📕 发到Player2小红书'; }
+  }
+}
+
+async function delGameCard(cid) {
+  if (!confirm('确定删除这张游戏纪念卡吗？')) return;
+  await fetch(`/api/game/cards/${encodeURIComponent(cid)}`, { method: 'DELETE' });
+  loadGameCards();
+}
+
+loadGameCards();
+</script>
+</body>
+</html>
